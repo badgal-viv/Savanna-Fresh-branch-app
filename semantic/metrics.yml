@@ -1,0 +1,62 @@
+# One definition per KPI. The app never writes its own formula; it asks for a metric by name.
+metrics:
+  net_revenue:
+    label: Net Revenue
+    model: gold.fact_sales
+    sql: SUM(f.gross_revenue - f.discount_amount - f.returns_amount)
+    owner: Sales and Finance
+  gross_profit_sales:
+    label: Gross Profit (Sales)
+    model: gold.fact_sales
+    sql: SUM(f.gross_revenue - f.discount_amount - f.returns_amount - f.cogs)
+    owner: Sales
+  allocated_logistics:
+    label: Allocated Logistics Cost
+    model: gold.fact_sales
+    sql: SUM(f.logistics_cost_allocated)
+    owner: Finance
+  allocated_spoilage:
+    label: Spoilage Cost
+    model: gold.fact_sales
+    sql: SUM(f.spoilage_cost_allocated)
+    owner: Finance
+  contribution:
+    label: Contribution After Logistics and Spoilage
+    model: gold.fact_sales
+    sql: SUM(f.gross_revenue - f.discount_amount - f.returns_amount - f.cogs - f.logistics_cost_allocated - f.spoilage_cost_allocated)
+    owner: Finance
+    
+  # Valued at cost and divided by stock received, so it adds up correctly across days and products.
+  spoilage_rate:
+    label: Spoilage Rate
+    model: gold.mart_stock
+    sql: SUM(f.spoilage_cost) / NULLIF(SUM(f.received_cost), 0)
+    where: f.perishable_flag
+    owner: Operations
+  spoilage_cost:
+    label: Spoilage Cost
+    model: gold.mart_stock
+    sql: SUM(f.spoilage_cost)
+    where: f.perishable_flag
+    owner: Operations
+  received_cost:
+    label: Perishable Stock Received at Cost
+    model: gold.mart_stock
+    sql: SUM(f.received_cost)
+    where: f.perishable_flag
+    owner: Operations
+  units_sold:
+    label: Units Sold
+    model: gold.mart_stock
+    sql: SUM(f.sold_qty)
+    owner: Sales
+dimensions:
+  branch: b.branch_name
+  product: p.product_name
+  unit: p.unit_of_measure
+  date: d.full_date
+# Row-level access: the branch filter is added to every query, whatever the screen asks for.
+personas:
+  Operations director: null
+  Nakuru branch manager: Nakuru
+  Kisumu branch manager: Kisumu
