@@ -43,6 +43,4 @@ Synthetic data: 10 of the 50 branches, 182 trading days to 21 Dec 2026.
 `python test_app.py` runs 13 checks: every screen × every persona, row-level access, decision filtering, SMS deep-link.
 
 ## Authorship
-Group: [group number, names, registration numbers]
-
-Code and data generated with AI assistance (Claude) and reviewed by: [names]
+Vivian Karobio
