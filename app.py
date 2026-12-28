@@ -137,6 +137,7 @@ header[data-testid="stHeader"] {display: none;}
 
 /* grids */
 .rows {display: grid; grid-template-columns: 1fr auto auto; column-gap: 16px; font-size: .85rem;}
+.st-key-card_cold .rows {max-height: 230px; overflow-y: auto; align-content: start;}
 .rows > span {padding: 7px 0; border-top: 1px solid rgba(0,0,0,.05);}
 .rows > span:nth-child(-n+3) {border-top: 0; padding-top: 0;}
 .rows .num {text-align: right; font-weight: 600; font-variant-numeric: tabular-nums;}
@@ -183,6 +184,7 @@ header[data-testid="stHeader"] {display: none;}
 [class*="st-key-alert"] [data-testid="stBaseButton-primary"] p {color: #fff; font-weight: 600;}
 [class*="st-key-alert"] [data-testid="stPopover"] button {background: rgba(0,0,0,.15);
                          border: 1px solid rgba(255,255,255,.25); border-radius: 10px;}
+[class*="st-key-alert"] [data-testid="stPopover"] button p {color: #fff;}
 
 .foot {font-size: .72rem; color: #9aa; text-align: center; margin-top: 24px;}
 
@@ -248,8 +250,9 @@ def delta(text, up, up_is_good):
 
 
 def chip_header(title, period="This week"):
+    chip = f'<span class="chip">{CAL_ICON} {period}</span>' if period else ""
     html(f'<div class="card-head"><span class="card-title">{title}</span>'
-         f'<div class="card-controls"><span class="chip">{CAL_ICON} {period}</span>'
+         f'<div class="card-controls">{chip}'
          f'<span class="dots">&#x22EE;</span></div></div>')
 
 
@@ -267,7 +270,8 @@ def legend(items):
 def style(chart):
     return chart.configure_view(strokeWidth=0).configure(background="transparent").configure_axis(
         labelColor="#8899a6", titleColor="#666", gridColor="#f0f0f0", domainColor="#e0e0e0", tickColor="#e0e0e0",
-        labelFontSize=11, titleFontSize=11, titleFontWeight="normal")
+        labelFontSize=11, titleFontSize=11, titleFontWeight="normal"
+    ).properties(padding={"left": 5, "right": 36, "top": 5, "bottom": 5})
 
 
 def hover(data, x, y, tooltip):
@@ -277,8 +281,9 @@ def hover(data, x, y, tooltip):
     rule = alt.Chart(data).mark_rule(color="#e0e0e0").encode(x=x).transform_filter(sel)
     dot = base.mark_point(filled=True, size=70, color="#1a1a1a", stroke="#ffffff",
                           strokeWidth=2, opacity=1).transform_filter(sel)
-    label = base.mark_text(align="left", dx=8, dy=-12, color="#1a1a1a",
-                           fontWeight="bold").encode(text="label:N").transform_filter(sel)
+    label = base.mark_text(align="left", dx=8, dy=-16, color="#1a1a1a", limit=120,
+                           fontWeight="bold", stroke="#ffffff", strokeWidth=3
+                           ).encode(text="label:N").transform_filter(sel)
     return catcher + rule + dot + label
 
 
@@ -330,15 +335,20 @@ def comparison_bars(data, rate_col, name_col, avg_rate):
     data = data.copy()
     data["pct"] = (data[rate_col].astype(float) * 100).round(1)
     data["status"] = data[rate_col].astype(float).apply(lambda r: "Above avg" if r > avg_rate else "Below avg")
+    order = data.sort_values("pct", ascending=False)[name_col].tolist()
     bars = alt.Chart(data).mark_bar(cornerRadiusEnd=4, size=18).encode(
         x=alt.X("pct:Q", title=None, axis=alt.Axis(tickCount=4, labelExpr="datum.value + '%'")),
-        y=alt.Y(f"{name_col}:N", sort="-x", title=None, axis=alt.Axis(labelLimit=100)),
+        y=alt.Y(f"{name_col}:N", sort=order, title=None, axis=alt.Axis(labelLimit=100)),
         color=alt.Color("status:N", scale=alt.Scale(domain=["Above avg", "Below avg"], range=[RED, GREEN]), legend=None),
     )
-    labels = alt.Chart(data).mark_text(align="left", dx=4, fontSize=11, fontWeight="bold", color="#1a1a1a").encode(
-        x="pct:Q", y=alt.Y(f"{name_col}:N", sort="-x"), text=alt.Text("pct:Q", format=".1f")
+    labels = alt.Chart(data).mark_text(align="left", dx=4, fontSize=11, fontWeight="bold", color="#1a1a1a",
+                                       stroke="#ffffff", strokeWidth=3).encode(
+        x="pct:Q", y=alt.Y(f"{name_col}:N", sort=order), text=alt.Text("pct:Q", format=".1f")
     )
-    return style(bars + labels).properties(height=max(len(data) * 32 + 20, 160))
+    avg_df = pd.DataFrame([{"avg": avg_rate * 100, "tip": f"Avg {avg_rate:.1%}"}])
+    avg_line = alt.Chart(avg_df).mark_rule(color=INK, strokeDash=[3, 3]).encode(
+        x="avg:Q", tooltip=alt.Tooltip("tip:N", title=""))
+    return style(avg_line + bars + labels).properties(height=max(len(data) * 32 + 20, 160))
 
 
 def trend_chart(trend, recent_days, accent):
@@ -411,27 +421,28 @@ def show_home(persona, own_branch):
         alert_box("alert_spoilage", f"Spoilage is up {points:.1f} points on last week",
                   "See which product is behind it before placing today's order.", show_button=True)
 
-    cold_text = f"{warm.iloc[0].temp_c} °C" if not warm.empty else (
-        f"{rooms.iloc[0].temp_c} °C" if not rooms.empty else "—")
+    cold_text = f"{rooms.iloc[0].temp_c} °C" if not rooms.empty else "N/A"
     cold_cls = "warn" if not warm.empty else "ok"
+    cold_label = "Cold Room" if own_branch or rooms.empty else f"Warmest cold room: {escape(rooms.iloc[0].branch_name)}"
+    overview = escape(own_branch) if own_branch else f"{len(rooms)} branches"
     html(f'''<div class="header-row">
         <div>
             <div class="greeting-title">Good morning</div>
-            <div class="greeting-sub">{escape(own_branch or "All branches")} overview</div>
+            <div class="greeting-sub">{overview} overview</div>
         </div>
         <div class="header-stats">
             <div class="header-stat">
-                <div class="header-stat-label">Spoilage Rate</div>
+                <div class="header-stat-label">Spoilage Rate (7d)</div>
                 <div class="header-stat-value">{rate:.1%}</div>
-                {delta(f"{abs(points):.1f} pts", points > 0, up_is_good=False)}
+                {delta(f"{abs(points):.1f} pts vs last week", points > 0, up_is_good=False)}
             </div>
             <div class="header-stat">
-                <div class="header-stat-label">Gross Profit</div>
+                <div class="header-stat-label">Gross Profit (7d)</div>
                 <div class="header-stat-value">{kes(profit.gross_profit_sales)}</div>
-                {delta(f"{abs(gp_change):.1f}%", gp_change > 0, up_is_good=True)}
+                {delta(f"{abs(gp_change):.1f}% vs last week", gp_change > 0, up_is_good=True)}
             </div>
             <div class="header-stat">
-                <div class="header-stat-label">Cold Room</div>
+                <div class="header-stat-label">{cold_label}</div>
                 <div class="header-stat-value {cold_cls}">{cold_text}</div>
             </div>
         </div>
@@ -458,13 +469,14 @@ def show_home(persona, own_branch):
 
     with bars_col:
         with st.container(key="card_comparison"):
+            color_key = legend([("Above avg", RED, "box"), ("Below avg", GREEN, "box")])
             if own_branch is None:
-                chip_header("Branch Comparison")
+                card_header("Branch Spoilage Rate (%)", f"This week, company avg {rate:.1%}", color_key)
                 raw = query(("spoilage_cost", "received_cost"), persona, *this_week, ("branch",))
                 raw["rate"] = raw.spoilage_cost.astype(float) / raw.received_cost.astype(float).replace(0, 1)
                 st.altair_chart(comparison_bars(raw, "rate", "branch", rate), width="stretch")
             else:
-                chip_header("Product Rates")
+                card_header("Product Spoilage Rate (%)", f"This week, branch avg {rate:.1%}", color_key)
                 raw = query(("spoilage_cost", "received_cost"), persona, *this_week, ("product",), own_branch)
                 raw["rate"] = raw.spoilage_cost.astype(float) / raw.received_cost.astype(float).replace(0, 1)
                 st.altair_chart(comparison_bars(raw, "rate", "product", rate), width="stretch")
@@ -475,10 +487,10 @@ def show_home(persona, own_branch):
         with st.container(key="card_trend"):
             chip_header("Spoilage Trend", "4 weeks")
             html(f'<div style="display:flex;gap:24px;margin-bottom:4px">'
-                 f'<div><div class="kpi-label">Current</div>'
+                 f'<div><div class="kpi-label">Last 7 days</div>'
                  f'<div style="font-size:1.1rem;font-weight:700">{rate:.1%}</div></div>'
                  f'<div><div class="kpi-label">Change</div>'
-                 f'{delta(f"{abs(points):.1f} pts", points > 0, up_is_good=False)}</div></div>')
+                 f'{delta(f"{abs(points):.1f} pts vs last week", points > 0, up_is_good=False)}</div></div>')
             st.altair_chart(trend_chart(trend, 7, RED if points > 0 else GREEN), width="stretch")
 
     with side_col:
@@ -493,11 +505,14 @@ def show_home(persona, own_branch):
             html(f'<div class="rows">{cells}</div>')
 
         with st.container(key="card_actions"):
-            chip_header("Today")
+            chip_header("Today", None)
             worst = spoiled.sort_values("spoilage_cost", ascending=False).iloc[0]
-            actions = [("Call the cold-room technician", f"{room.branch_name}")
-                       for room in warm.itertuples()]
-            actions.append((f"Check {escape(worst['product'])}",
+            actions = []
+            for room in warm.itertuples():
+                actions.append(("Call the cold-room technician", f"{room.branch_name}"))
+                actions.append(("Move or check stock in the cold room",
+                                f"{room.branch_name}, stock may spoil while waiting for the technician"))
+            actions.append((f"Sell or discount ripe {escape(worst['product'])} first",
                             f"{kes(worst['spoilage_cost'])} spoiled in 7 days"))
             actions.append(("Check forecast", "Today's suggested order"))
             html('<ol class="todo">' + "".join(f"<li><b>{t}</b><span>{d}</span></li>" for t, d in actions) + "</ol>")
@@ -690,7 +705,7 @@ with st.container(key="appbar", horizontal=True, vertical_alignment="center"):
     html('<div class="brand">Savanna Fresh</div>')
     screen = st.segmented_control("Screen", SCREENS, default="Home", required=True, key="screen",
                                   bind="query-params", width="content", label_visibility="collapsed")
-    persona = st.selectbox("Signed in as", personas, index=personas.index(p), key="persona", width=160,
+    persona = st.selectbox("Signed in as", personas, index=personas.index(p), key="persona", width=220,
                            format_func=lambda pp: pp.replace(" branch", ""), label_visibility="collapsed")
     own_branch = sl.PERSONAS[persona]
     html(f'<div class="bar-meta">{AS_OF:%d %b, %H:%M}</div>')
@@ -702,4 +717,5 @@ elif screen == "Investigate":
 else:
     show_forecast(persona, own_branch)
 
-html('<div class="foot">Synthetic data, 10 of 50 branches</div>')
+foot = "Synthetic data" if own_branch else "Synthetic data, 10 of 50 branches"
+html(f'<div class="foot">{foot}</div>')
